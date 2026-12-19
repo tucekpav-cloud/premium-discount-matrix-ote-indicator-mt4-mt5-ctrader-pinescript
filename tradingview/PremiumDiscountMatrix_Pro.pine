@@ -1,0 +1,157 @@
+//@version=6
+indicator("Premium / Discount Matrix & OTE Pro", shorttitle="PD Matrix Pro", overlay=true, max_boxes_count=20, max_lines_count=20, max_labels_count=20)
+
+// ============================================================================
+// INPUTS
+// ============================================================================
+grpRange = "Dealing Range Settings"
+rangeMode    = input.string("Swing Structure", "Dealing Range Mode", options=["Swing Structure", "Rolling Lookback"], group=grpRange)
+swingLen     = input.int(10, "Swing Length (Left & Right Bars)", minval=2, maxval=100, group=grpRange)
+lookbackBars = input.int(60, "Rolling Lookback Bars", minval=10, maxval=500, group=grpRange)
+extendBars   = input.int(12, "Right Extension (Bars)", minval=1, maxval=100, group=grpRange)
+
+grpVis = "Matrix Visuals"
+showOte      = input.bool(true, "Show OTE Zones (62%-79% / 21%-38%)", group=grpVis)
+showLabels   = input.bool(true, "Show Right-Side Level Labels", group=grpVis)
+showHud      = input.bool(true, "Show Status HUD Table", group=grpVis)
+colPremBox   = input.color(color.new(#ef5350, 88), "Premium Zone Fill", group=grpVis)
+colDiscBox   = input.color(color.new(#26a69a, 88), "Discount Zone Fill", group=grpVis)
+colOteBear   = input.color(color.new(#ef5350, 78), "Bearish OTE Fill (62-79%)", group=grpVis)
+colOteBull   = input.color(color.new(#26a69a, 78), "Bullish OTE Fill (21-38%)", group=grpVis)
+colEqLine    = input.color(color.new(#ffffff, 30), "50% Equilibrium Line", group=grpVis)
+colBoundLine = input.color(color.new(#b2b5be, 25), "Range High / Low Lines", group=grpVis)
+colOteLine   = input.color(color.new(#ffeb3b, 35), "OTE 70.5% / 29.5% Lines", group=grpVis)
+
+// ============================================================================
+// CALCULATIONS (CALLED UNCONDITIONALLY EVERY BAR)
+// ============================================================================
+float ph      = ta.pivothigh(high, swingLen, swingLen)
+float pl      = ta.pivotlow(low, swingLen, swingLen)
+float rollHi  = ta.highest(high, lookbackBars)
+float rollLo  = ta.lowest(low, lookbackBars)
+
+var float swingHi    = na
+var int   swingHiBar = na
+var float swingLo    = na
+var int   swingLoBar = na
+
+var float rangeHigh  = na
+var float rangeLow   = na
+var int   anchorBar  = na
+
+if barstate.isconfirmed
+    if not na(ph)
+        swingHi    := ph
+        swingHiBar := bar_index - swingLen
+    if not na(pl)
+        swingLo    := pl
+        swingLoBar := bar_index - swingLen
+
+    if rangeMode == "Swing Structure" and not na(swingHi) and not na(swingLo) and swingHi > swingLo
+        rangeHigh := swingHi
+        rangeLow  := swingLo
+        anchorBar := math.min(swingHiBar, swingLoBar)
+    else
+        rangeHigh := rollHi
+        rangeLow  := rollLo
+        anchorBar := math.max(0, bar_index - lookbackBars + 1)
+
+float rangeSize = (not na(rangeHigh) and not na(rangeLow)) ? (rangeHigh - rangeLow) : na
+bool  validRng  = not na(rangeSize) and rangeSize > 0
+
+float eqLevel     = validRng ? rangeLow + rangeSize * 0.500 : na
+float bearOteHi   = validRng ? rangeLow + rangeSize * 0.790 : na
+float bearOteMid  = validRng ? rangeLow + rangeSize * 0.705 : na
+float bearOteLo   = validRng ? rangeLow + rangeSize * 0.620 : na
+float bullOteHi   = validRng ? rangeLow + rangeSize * 0.380 : na
+float bullOteMid  = validRng ? rangeLow + rangeSize * 0.295 : na
+float bullOteLo   = validRng ? rangeLow + rangeSize * 0.210 : na
+float posPct      = validRng ? ((close - rangeLow) / rangeSize) * 100.0 : na
+
+// ============================================================================
+// PERSISTENT GRAPHICAL OBJECTS (ZERO LEAKS)
+// ============================================================================
+var box   bPrem    = box.new(na, na, na, na, border_color=color.new(colPremBox, 100), bgcolor=colPremBox)
+var box   bDisc    = box.new(na, na, na, na, border_color=color.new(colDiscBox, 100), bgcolor=colDiscBox)
+var box   bOteBear = box.new(na, na, na, na, border_color=color.new(colOteBear, 100), bgcolor=colOteBear)
+var box   bOteBull = box.new(na, na, na, na, border_color=color.new(colOteBull, 100), bgcolor=colOteBull)
+
+var line  lHigh    = line.new(na, na, na, na, color=colBoundLine, width=1, style=line.style_solid)
+var line  lEq      = line.new(na, na, na, na, color=colEqLine,    width=1, style=line.style_dashed)
+var line  lLow     = line.new(na, na, na, na, color=colBoundLine, width=1, style=line.style_solid)
+var line  lOteBear = line.new(na, na, na, na, color=colOteLine,   width=1, style=line.style_dotted)
+var line  lOteBull = line.new(na, na, na, na, color=colOteLine,   width=1, style=line.style_dotted)
+
+var label tHigh    = label.new(na, na, "", style=label.style_label_left, color=color.new(color.black, 100), textcolor=colBoundLine, size=size.tiny)
+var label tEq      = label.new(na, na, "", style=label.style_label_left, color=color.new(color.black, 100), textcolor=colEqLine,    size=size.tiny)
+var label tLow     = label.new(na, na, "", style=label.style_label_left, color=color.new(color.black, 100), textcolor=colBoundLine, size=size.tiny)
+var label tOteBear = label.new(na, na, "", style=label.style_label_left, color=color.new(color.black, 100), textcolor=colOteLine,   size=size.tiny)
+var label tOteBull = label.new(na, na, "", style=label.style_label_left, color=color.new(color.black, 100), textcolor=colOteLine,   size=size.tiny)
+
+var table hudTbl   = table.new(position.top_right, 2, 3, bgcolor=color.new(#131722, 15), border_color=color.new(#363a45, 20), border_width=1)
+
+if barstate.islast and validRng
+    int leftX  = math.max(anchorBar, bar_index - 4500)
+    int rightX = bar_index + extendBars
+
+    // Premium & Discount main boxes
+    box.set_lefttop(bPrem, leftX, rangeHigh)
+    box.set_rightbottom(bPrem, rightX, eqLevel)
+    box.set_lefttop(bDisc, leftX, eqLevel)
+    box.set_rightbottom(bDisc, rightX, rangeLow)
+
+    // Boundary & EQ lines
+    line.set_xy1(lHigh, leftX, rangeHigh), line.set_xy2(lHigh, rightX, rangeHigh)
+    line.set_xy1(lEq,   leftX, eqLevel),   line.set_xy2(lEq,   rightX, eqLevel)
+    line.set_xy1(lLow,  leftX, rangeLow),  line.set_xy2(lLow,  rightX, rangeLow)
+
+    // OTE sub-zones
+    if showOte
+        box.set_lefttop(bOteBear, leftX, bearOteHi)
+        box.set_rightbottom(bOteBear, rightX, bearOteLo)
+        box.set_lefttop(bOteBull, leftX, bullOteHi)
+        box.set_rightbottom(bOteBull, rightX, bullOteLo)
+        line.set_xy1(lOteBear, leftX, bearOteMid), line.set_xy2(lOteBear, rightX, bearOteMid)
+        line.set_xy1(lOteBull, leftX, bullOteMid), line.set_xy2(lOteBull, rightX, bullOteMid)
+    else
+        box.set_lefttop(bOteBear, na, na)
+        box.set_lefttop(bOteBull, na, na)
+        line.set_xy1(lOteBear, na, na)
+        line.set_xy1(lOteBull, na, na)
+
+    // Right-edge labels
+    if showLabels
+        label.set_xy(tHigh, rightX, rangeHigh), label.set_text(tHigh, "100% High (" + str.tostring(rangeHigh, format.mintick) + ")")
+        label.set_xy(tEq,   rightX, eqLevel),   label.set_text(tEq,   "50% EQ (" + str.tostring(eqLevel, format.mintick) + ")")
+        label.set_xy(tLow,  rightX, rangeLow),  label.set_text(tLow,  "0% Low (" + str.tostring(rangeLow, format.mintick) + ")")
+        if showOte
+            label.set_xy(tOteBear, rightX, bearOteMid), label.set_text(tOteBear, "70.5% OTE")
+            label.set_xy(tOteBull, rightX, bullOteMid), label.set_text(tOteBull, "29.5% OTE")
+        else
+            label.set_xy(tOteBear, na, na)
+            label.set_xy(tOteBull, na, na)
+
+    // Corner HUD
+    if showHud
+        string zoneStr = posPct >= 62.0 ? "BEAR OTE / DEEP PREMIUM" : posPct > 52.0 ? "PREMIUM" : posPct >= 48.0 ? "EQUILIBRIUM" : posPct > 38.0 ? "DISCOUNT" : "BULL OTE / DEEP DISCOUNT"
+        color  zoneCol = posPct > 52.0 ? #ef5350 : posPct < 48.0 ? #26a69a : #d1d4dc
+
+        table.cell(hudTbl, 0, 0, "PD Matrix", text_color=#9598a1, text_size=size.small, text_halign=text.align_left)
+        table.cell(hudTbl, 1, 0, rangeMode,   text_color=#d1d4dc, text_size=size.small, text_halign=text.align_right)
+        table.cell(hudTbl, 0, 1, "Zone",      text_color=#9598a1, text_size=size.small, text_halign=text.align_left)
+        table.cell(hudTbl, 1, 1, zoneStr,     text_color=zoneCol, text_size=size.small, text_halign=text.align_right)
+        table.cell(hudTbl, 0, 2, "Position",  text_color=#9598a1, text_size=size.small, text_halign=text.align_left)
+        table.cell(hudTbl, 1, 2, str.tostring(posPct, "#.1") + "%", text_color=zoneCol, text_size=size.small, text_halign=text.align_right)
+
+// ============================================================================
+// ALERTS (ZERO-REPAINTING ON BAR CLOSE)
+// ============================================================================
+bool enterBearOte = barstate.isconfirmed and validRng and posPct >= 62.0 and posPct[1] < 62.0
+bool enterBullOte = barstate.isconfirmed and validRng and posPct <= 38.0 and posPct[1] > 38.0
+bool crossEqUp    = barstate.isconfirmed and validRng and posPct >= 50.0 and posPct[1] < 50.0
+bool crossEqDn    = barstate.isconfirmed and validRng and posPct <= 50.0 and posPct[1] > 50.0
+
+alertcondition(enterBearOte, title="Entered Bearish OTE (Premium >= 62%)",  message="Price entered Bearish OTE / Deep Premium on {{ticker}} ({{interval}})")
+alertcondition(enterBullOte, title="Entered Bullish OTE (Discount <= 38%)", message="Price entered Bullish OTE / Deep Discount on {{ticker}} ({{interval}})")
+alertcondition(crossEqUp,    title="Crossed Above 50% Equilibrium",         message="Price crossed into Premium (>50% EQ) on {{ticker}} ({{interval}})")
+alertcondition(crossEqDn,    title="Crossed Below 50% Equilibrium",         message="Price crossed into Discount (<50% EQ) on {{ticker}} ({{interval}})")
