@@ -7,7 +7,7 @@ Designed to prevent buying in expensive Premium or selling in cheap Discount on 
 ![Premium Discount Matrix Pro Preview](screenshots/pd_matrix_overview.png)
 
 > **Dealing Range Presets, BOS + FVG + PD Confluence & Support:**
-> For EURUSD / XAUUSD range mode benchmarks, combining Premium/Discount with BOS & Fair Value Gaps, EA filter templates, and community Q&A, join the **[Forex Scalping Premium Discount Matrix discussion](https://forex-scalping.com/YOUR-THREAD-URL)**.
+> For EURUSD / XAUUSD range mode benchmarks, combining Premium/Discount with BOS & Fair Value Gaps, EA filter templates, and community Q&A, join the **[Forex Scalping Premium Discount Matrix discussion](https://forex-scalping.com/viewtopic.php?t=20117)**.
 
 ---
 
